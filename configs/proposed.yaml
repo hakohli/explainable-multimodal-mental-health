@@ -1,0 +1,36 @@
+# Proposed framework configuration
+model:
+  wearable_dim: 6        # HR, EDA, accel_x/y/z, skin_temp
+  behavioral_dim: 6      # app_usage, sleep_hrs, sleep_quality, social, screen_time, steps
+  hidden_dim: 128
+  num_heads: 4
+  num_features: 12       # total features across both modalities
+  num_classes: 3          # low / medium / high risk
+  dropout: 0.1
+  adaptation_lr: 0.01
+  feature_names:
+    - heart_rate
+    - eda
+    - accelerometer_x
+    - accelerometer_y
+    - accelerometer_z
+    - skin_temp
+    - app_usage_mins
+    - sleep_hours
+    - sleep_quality
+    - social_interactions
+    - screen_time
+    - steps
+
+training:
+  epochs: 50
+  batch_size: 32
+  learning_rate: 0.001
+  weight_decay: 0.0001
+  scheduler: cosine
+  early_stopping_patience: 10
+
+data:
+  dir: data/raw
+  seq_len: 64
+  normalize: true
