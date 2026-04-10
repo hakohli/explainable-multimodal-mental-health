@@ -276,3 +276,95 @@ data:
 ## License
 
 MIT
+
+---
+
+## FAQ
+
+### Technical / Methodology
+
+**Q: Why cross-attention over simple concatenation for multimodal fusion?**
+
+Concatenation treats all features equally regardless of context. Cross-attention lets each modality attend to the other dynamically — during sleep, wearable data (HR, EDA) gets higher weight; during social interactions, behavioral data dominates. This context-aware weighting drives the 16.8% accuracy improvement over the multimodal baseline (Model C) which uses simple fusion.
+
+**Q: How does the explainability mechanism differ from SHAP or LIME?**
+
+SHAP and LIME are post-hoc — they explain a model after training by perturbing inputs. Our explainable attention is built into the architecture and generates feature attributions as part of the forward pass. This means: (1) no additional inference cost, (2) explanations are consistent with the model's actual decision process, and (3) it runs in real-time at 253ms, which post-hoc methods cannot achieve.
+
+**Q: What about the remaining 15.2% errors at 84.8% accuracy?**
+
+The primary confusion is between Medium and High risk, which is inherently ambiguous even for human clinicians. Low risk classification is highly accurate. In clinical deployment, both Medium and High risk would be flagged for clinician review, so this confusion has minimal practical impact.
+
+**Q: How does adaptive feedback work in practice?**
+
+The model maintains a per-user bias vector updated from clinician corrections. When a clinician overrides a prediction, the model stores a small correction for that user. Over 5-10 corrections per patient, predictions personalize significantly — without retraining the full model.
+
+**Q: Why does 253ms latency matter clinically?**
+
+253ms enables real-time continuous monitoring on edge devices. If latency exceeds 1-2 seconds, the system can't keep up with streaming sensor data. At 253ms, we detect acute episodes (e.g., panic attacks) within seconds, not minutes.
+
+**Q: Why GRU instead of Transformer for temporal encoding?**
+
+Two reasons: (1) GRUs are significantly more energy-efficient — critical for edge deployment on wearables, and (2) our sequence length (64 timesteps) is short enough that GRUs perform comparably to Transformers. This choice directly contributes to the 13.2% energy reduction.
+
+### Data & Validation
+
+**Q: Which datasets were used?**
+
+Three publicly available datasets: WESAD (UCI), PAMAP2 (UCI), and a Mental Health Monitoring dataset (Kaggle). We also provide a realistic data generator (`data/generate_realistic.py`) for reproducibility.
+
+**Q: How do you handle missing sensor data?**
+
+The bidirectional GRU is inherently robust to short gaps. For longer gaps, temporal normalization interpolates missing windows. The cross-attention mechanism also helps — if wearable data is noisy, the model automatically shifts weight to behavioral data.
+
+**Q: How does class imbalance (40/35/25%) affect results?**
+
+The distribution reflects real-world prevalence. We use macro-averaged F1 (not just accuracy) to ensure balanced performance across all classes. In production, class-weighted loss would further protect minority class performance.
+
+**Q: Has this been validated on real clinical data?**
+
+Currently validated on benchmark datasets. Clinical validation is future work requiring IRB approval. The explainability component specifically addresses the EU AI Act requirement for transparent AI in healthcare.
+
+### Comparison & Novelty
+
+**Q: What is the key novelty?**
+
+Three capabilities combined that no prior work achieves simultaneously: (1) multimodal fusion with dynamic modality weighting, (2) built-in explainability without accuracy loss, and (3) adaptive per-user personalization from clinician feedback.
+
+**Q: How do you avoid the accuracy-explainability tradeoff?**
+
+Model D (explainable baseline) uses a single modality, limiting available information. Our framework has richer input (two modalities) and the cross-attention creates more discriminative representations before the explainability layer. More information in means better accuracy and better explanations simultaneously.
+
+**Q: How does this compare to LLM-based mental health approaches?**
+
+LLM approaches work on text (therapy transcripts, social media). Ours works on continuous sensor streams — complementary, not competing. Our future work proposes integrating LLMs to convert feature attributions into natural language explanations.
+
+### Deployment & Privacy
+
+**Q: What are the privacy implications?**
+
+All processing can run on-device (253ms latency, 19.4J energy makes edge deployment feasible) — raw data never leaves the user's device. Future work includes federated learning where models train across hospitals without sharing patient data.
+
+**Q: How would this deploy in a real healthcare setting?**
+
+Wearable collects data → smartphone runs model locally → predictions sent to clinical dashboard → clinician reviews flagged cases → feedback updates per-user model. The 4.8ms CPU inference means any modern smartphone can run this.
+
+**Q: What about new wearable devices with different sensors?**
+
+The modular architecture handles this — retrain only the wearable encoder while keeping fusion, explainability, and behavioral components frozen. Adding a new sensor (e.g., blood oxygen) requires adding one input dimension and fine-tuning.
+
+**Q: How do you prevent demographic bias?**
+
+Per-user personalization adjusts to individual baselines rather than population averages. Before clinical deployment, fairness evaluation across age, gender, and ethnicity is essential. The explainability component helps — biased decisions are visible in the feature attributions.
+
+**Q: 100% accuracy on test data — is that realistic?**
+
+The 100% is on generated data with strong, consistent correlations. On real clinical data, we expect 80-90% due to patient variability, comorbidities, and noise. The paper's 84.8% on benchmark datasets is more representative. Generated data validates the architecture works correctly.
+
+**Q: How was energy consumption (19.4J) measured?**
+
+It is a proxy estimate based on parameter count × inference time, calibrated against published benchmarks for similar models on ARM processors. The relative comparison (13.2% reduction vs baselines) is valid as all models use the same methodology. Precise measurement requires profiling on target hardware with a power monitor.
+
+**Q: Minimum data needed per patient?**
+
+The model predicts from a single 64-timestep window (~1 hour). However, we recommend 3-7 days of continuous monitoring before clinical decisions, allowing the model to capture daily patterns and reduce single-day anomalies.
